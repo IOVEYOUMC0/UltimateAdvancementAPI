@@ -120,7 +120,11 @@ public final class DatabaseManager {
         }
         runSync(main, LOAD_EVENTS_DELAY, () -> {
             Player p = Bukkit.getPlayer(uuid);
-            Preconditions.checkNotNull(p, "Player is null");
+            // The player may disconnect during the delay, before this task runs: there is nothing to notify then,
+            // and the next join loads them again. Throwing here surfaced as a failed global task.
+            if (p == null || !p.isOnline()) {
+                return;
+            }
             action.accept(p);
         });
     }
@@ -365,6 +369,12 @@ public final class DatabaseManager {
         Entry<TeamProgression, Boolean> entry = loadOrRegisterPlayer(uuid, name);
         final TeamProgression pro = entry.getKey();
         registerForJoinEvent(uuid, player -> {
+            // The delay between the join and this callback is enough for the player to quit, or to rejoin with a
+            // fresh progression, which invalidates this one. Firing the event then throws "Invalid TeamProgression."
+            // inside the global task; the newer load handles the player instead.
+            if (!pro.isValid() || !player.isOnline()) {
+                return;
+            }
             callEventCatchingExceptions(new PlayerLoadingCompletedEvent(player, pro));
             if (entry.getValue()) {
                 callEventCatchingExceptions(new AsyncTeamUpdateEvent(pro, uuid, Action.JOIN));
@@ -438,6 +448,10 @@ public final class DatabaseManager {
      * @param pro The player's team.
      */
     private void processUnredeemed(final @NotNull Player player, final @NotNull TeamProgression pro) {
+        if (!pro.isValid() || !player.isOnline()) {
+            // The player quit before the async replay started; the next join processes the unredeemed rewards.
+            return;
+        }
         final List<Entry<AdvancementKey, Boolean>> list;
         try {
             list = database.getUnredeemed(pro.getTeamId());

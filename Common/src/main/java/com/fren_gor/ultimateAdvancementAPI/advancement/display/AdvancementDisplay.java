@@ -66,6 +66,11 @@ public class AdvancementDisplay {
     protected final AdvancementFrameType frame;
 
     /**
+     * Whether the title and description were supplied as chat components instead of text.
+     */
+    private final boolean componentDisplay;
+
+    /**
      * Whether the toast notification should be sent on advancement grant.
      */
     protected final boolean showToast;
@@ -246,8 +251,73 @@ public class AdvancementDisplay {
         this.frame = frame;
         this.showToast = showToast;
         this.announceChat = announceChat;
+        this.componentDisplay = false;
         this.x = x;
         this.y = y;
+    }
+
+    /**
+     * Creates a new AdvancementDisplay whose title and description are chat components.
+     * <p>Both components reach the client, so a {@link net.md_5.bungee.api.chat.TranslatableComponent} title is
+     * localized by the client in the advancement screen, in the toast and in the chat announcement alike.
+     * <p>A component without a color of its own gets the frame color, the same default the text constructors apply;
+     * a component that sets its own color (or a translation whose text carries legacy color codes) keeps it.
+     * <p>The advancement is positioned by the x and y coordinates in the advancement GUI. The origin is placed in the
+     * upper-left corner of the advancement GUI. The x-axis points to the right (as usual), whereas the y-axis points
+     * downward. Thus, the x and y coordinates must be positive.
+     *
+     * @param icon The advancement's icon in the advancement GUI.
+     * @param title The title component of the advancement.
+     * @param description The description component of the advancement.
+     * @param frame The shape of the advancement frame in the advancement GUI.
+     * @param showToast Whether the toast notification should be sent on advancement grant.
+     * @param announceChat Whether the advancement completion message should be sent on advancement grant.
+     * @param x The advancement x coordinate. Must be not negative.
+     * @param y The advancement y coordinate. Must be not negative.
+     */
+    public AdvancementDisplay(@NotNull ItemStack icon, @NotNull BaseComponent title, @NotNull BaseComponent description,
+                              @NotNull AdvancementFrameType frame, boolean showToast, boolean announceChat,
+                              float x, float y) {
+        Preconditions.checkNotNull(icon, "Icon is null.");
+        Preconditions.checkNotNull(title, "Title is null.");
+        Preconditions.checkNotNull(description, "Description is null.");
+        Preconditions.checkNotNull(frame, "Frame is null.");
+        Preconditions.checkArgument(Float.isFinite(x), "x is NaN or infinite.");
+        Preconditions.checkArgument(Float.isFinite(y), "y is NaN or infinite.");
+        Preconditions.checkArgument(x >= 0, "x is not zero or positive.");
+        Preconditions.checkArgument(y >= 0, "y is not zero or positive.");
+
+        this.icon = icon.clone();
+        BaseComponent coloredTitle = withFrameColor(title, frame.getColor());
+        BaseComponent coloredDescription = withFrameColor(description, frame.getColor());
+        // Plain text for the string getters legacy callers read; the client renders the components below.
+        this.title = coloredTitle.toPlainText();
+        this.rawTitle = this.title;
+        this.description = List.of(coloredDescription.toPlainText());
+        this.compactDescription = this.description.get(0);
+        this.chatTitle[0] = coloredTitle;
+        this.chatDescription[0] = coloredDescription;
+        this.frame = frame;
+        this.showToast = showToast;
+        this.announceChat = announceChat;
+        this.componentDisplay = true;
+        this.x = x;
+        this.y = y;
+    }
+
+    /**
+     * The component itself, or a copy carrying the frame color when it sets none.
+     * <p>The advancement screen draws a title with the color the component carries, and a colorless component renders
+     * white; the frame color is what the text constructors use as their default, so the two display kinds match.
+     */
+    @SuppressWarnings("deprecation")
+    private static BaseComponent withFrameColor(BaseComponent component, ChatColor color) {
+        if (component.getColor() != null) {
+            return component;
+        }
+        BaseComponent copy = component.duplicate();
+        copy.setColor(color);
+        return copy;
     }
 
     /**
@@ -317,13 +387,14 @@ public class AdvancementDisplay {
     /**
      * Whether the title/description should be rendered from the chat-component getters
      * (getChatTitle()/getChatDescription(), which may carry translation keys) instead
-     * of the baked strings. Defaults to false to preserve the original behavior; subclasses can
-     * override it to opt in to fully component-based (e.g. per-client localized) rendering.
+     * of the baked strings.
+     * <p>True for a display built from title/description components; the text-based constructors keep the original
+     * string rendering, and a subclass can override this to opt in to component-based rendering too.
      *
      * @return true to render the GUI/toast/chat from components.
      */
     public boolean usesComponentDisplay() {
-        return false;
+        return componentDisplay;
     }
 
     /**

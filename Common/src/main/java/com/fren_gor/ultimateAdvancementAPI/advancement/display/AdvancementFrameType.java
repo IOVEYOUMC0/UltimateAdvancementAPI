@@ -1,14 +1,12 @@
 package com.fren_gor.ultimateAdvancementAPI.advancement.display;
 
-import com.fren_gor.ultimateAdvancementAPI.advancement.Advancement;
 import com.fren_gor.ultimateAdvancementAPI.nms.wrappers.advancement.AdvancementFrameTypeWrapper;
 import net.md_5.bungee.api.ChatColor;
-import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 /**
  * Describes which shape of an advancement frame in the advancement GUI.
- * <p>The frame also contains the default title and description colors and the message that should be sent when the advancement is granted.
+ * <p>The frame also carries the default title and description colors and the legacy English announcement text.
  */
 public enum AdvancementFrameType {
 
@@ -36,10 +34,9 @@ public enum AdvancementFrameType {
     private final ChatColor color;
 
     /**
-     * The message that should be sent when the advancement is granted.
-     * <p><strong>Note:</strong> this is not the complete message.
-     *
-     * @see Advancement#getAnnounceMessage(Player)
+     * The English text of the legacy announcement this frame used to send.
+     * <p>The announcement is now the vanilla {@code chat.type.advancement.<task|goal|challenge>} message, which the
+     * client localizes itself; the text is kept for API compatibility only.
      */
     private final String chatText;
 
@@ -88,11 +85,9 @@ public enum AdvancementFrameType {
     }
 
     /**
-     * Gets the message that should be sent when the advancement is granted.
-     * <p><strong>Note:</strong> this is not the complete message.
+     * Gets the English text of the legacy announcement.
      *
-     * @return The message that should be sent when the advancement is granted.
-     * @see Advancement#getAnnounceMessage(Player)
+     * @return The legacy English announcement text, kept for API compatibility.
      */
     @NotNull
     public String getChatText() {

@@ -19,13 +19,13 @@ public final class FoliaCompatibility {
     public static final boolean FOLIA;
     private static final Method GET_GLOBAL_SCHEDULER, GLOBAL_RUN_DELAYED, GLOBAL_EXECUTE,
             GET_ASYNC_SCHEDULER, ASYNC_RUN_NOW, PLAYER_GET_SCHEDULER, PLAYER_RUN,
-            PLAYER_RUN_DELAYED, TASK_CANCEL;
+            PLAYER_RUN_DELAYED, TASK_CANCEL, IS_OWNED_BY_CURRENT_REGION;
 
     static {
         boolean folia;
         Method getGlobal = null, globalRunDelayed = null, globalExecute = null,
                 getAsync = null, asyncRunNow = null, playerGetScheduler = null, playerRun = null,
-                playerRunDelayed = null, taskCancel = null;
+                playerRunDelayed = null, taskCancel = null, isOwnedByCurrentRegion = null;
         try {
             Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
             Class<?> globalScheduler = Class.forName("io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler");
@@ -42,6 +42,7 @@ public final class FoliaCompatibility {
             playerRunDelayed = entityScheduler.getMethod(
                     "runDelayed", Plugin.class, Consumer.class, Runnable.class, long.class);
             taskCancel = scheduledTask.getMethod("cancel");
+            isOwnedByCurrentRegion = Bukkit.class.getMethod("isOwnedByCurrentRegion", org.bukkit.entity.Entity.class);
             folia = true;
         } catch (Throwable t) {
             folia = false;
@@ -56,6 +57,7 @@ public final class FoliaCompatibility {
         PLAYER_RUN = playerRun;
         PLAYER_RUN_DELAYED = playerRunDelayed;
         TASK_CANCEL = taskCancel;
+        IS_OWNED_BY_CURRENT_REGION = isOwnedByCurrentRegion;
     }
 
     private FoliaCompatibility() {
@@ -91,6 +93,23 @@ public final class FoliaCompatibility {
             }
         } else {
             Bukkit.getScheduler().runTaskAsynchronously(plugin, runnable);
+        }
+    }
+
+    /**
+     * True when the calling thread already owns the given player's region.
+     * <p>Always true off Folia. Used to decide whether a player-bound operation may run inline or has to be handed
+     * to the player's scheduler: on Folia any region thread counts as "primary", so a plain synchronous check would
+     * not catch a callback fired for a different region.
+     */
+    public static boolean isOwnedByCurrentRegion(@NotNull Player player) {
+        if (!FOLIA) {
+            return true;
+        }
+        try {
+            return (boolean) IS_OWNED_BY_CURRENT_REGION.invoke(null, player);
+        } catch (ReflectiveOperationException e) {
+            return false;
         }
     }
 

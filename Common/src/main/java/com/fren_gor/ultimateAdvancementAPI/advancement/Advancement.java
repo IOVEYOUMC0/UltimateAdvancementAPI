@@ -228,6 +228,9 @@ public abstract class Advancement {
     /**
      * Gets the chat message to be sent when an advancement is completed.
      * <p>The message is sent to everybody online on the server.
+     * <p>It is built like the vanilla announcement: the client localizes
+     * {@code chat.type.advancement.<task|goal|challenge>} with the player name and the title wrapped in
+     * frame-coloured brackets, so the title keeps whatever colour the display gives it.
      *
      * @param player The player who has completed the advancement.
      * @return The message to be displayed, or null if no message should be displayed.
@@ -236,40 +239,32 @@ public abstract class Advancement {
     public BaseComponent[] getAnnounceMessage(@NotNull Player player) {
         Preconditions.checkNotNull(player, "Player is null.");
         ChatColor color = display.getFrame().getColor();
-        if (display.usesComponentDisplay()) {
-            // Vanilla-style chat: client localizes "chat.type.advancement.<type>" and the title component.
-            String type = switch (display.getFrame()) {
-                case TASK -> "task";
-                case GOAL -> "goal";
-                case CHALLENGE -> "challenge";
-            };
-            BaseComponent[] hover = new ComponentBuilder("")
-                    .append(display.getChatTitle(), FormatRetention.NONE)
-                    .append("\n", FormatRetention.NONE)
-                    .append(display.getChatDescription(), FormatRetention.NONE)
-                    .create();
-            BaseComponent[] title = new ComponentBuilder("[").color(color)
-                    .event(new HoverEvent(Action.SHOW_TEXT, hover))
-                    .append(display.getChatTitle(), FormatRetention.EVENTS)
-                    .append("]", FormatRetention.NONE).color(color)
-                    .create();
-            TranslatableComponent message = new TranslatableComponent("chat.type.advancement." + type,
-                    player.getName(), new TextComponent(title));
-            return new BaseComponent[]{message};
+        String type = switch (display.getFrame()) {
+            case TASK -> "task";
+            case GOAL -> "goal";
+            case CHALLENGE -> "challenge";
+        };
+        // A text-based display's chat description already begins with its title (that is the string this class baked
+        // for the old announcement), so it is the whole hover body; prepending the title again showed the name twice.
+        BaseComponent[] hover = display.usesComponentDisplay()
+                ? new ComponentBuilder("")
+                        .append(display.getChatTitle(), FormatRetention.NONE)
+                        .append("\n", FormatRetention.NONE)
+                        .append(display.getChatDescription(), FormatRetention.NONE)
+                        .create()
+                : display.getChatDescription();
+        // Frame-coloured brackets as the parent: an unstyled title inherits the frame colour (as in vanilla), while a
+        // title that carries its own colour, e.g. from the resource pack's translation, keeps it.
+        TextComponent title = new TextComponent("[");
+        title.setColor(color);
+        title.setHoverEvent(new HoverEvent(Action.SHOW_TEXT, hover));
+        for (BaseComponent part : display.getChatTitle()) {
+            title.addExtra(part.duplicate());
         }
-        return new ComponentBuilder(player.getName() + ' ' + display.getFrame().getChatText() + ' ')
-                .color(ChatColor.WHITE)
-                .append(new ComponentBuilder("[")
-                                .color(color)
-                                .event(new HoverEvent(Action.SHOW_TEXT, display.getChatDescription()))
-                                .create()
-                        , FormatRetention.NONE)
-                .append(display.getChatTitle(), FormatRetention.EVENTS)
-                .append(new ComponentBuilder("]")
-                                .color(color)
-                                .create()
-                        , FormatRetention.EVENTS)
-                .create();
+        title.addExtra(new TextComponent("]"));
+        TranslatableComponent message = new TranslatableComponent("chat.type.advancement." + type,
+                player.getName(), title);
+        return new BaseComponent[]{message};
     }
 
     /**
@@ -606,7 +601,23 @@ public abstract class Advancement {
         }
 
         if (giveRewards)
+            runReward(player);
+    }
+
+    /**
+     * Runs the overridable {@link #giveReward(Player)} hook on the recipient's own region.
+     * <p>The recipient is not always the player whose thread completed the advancement: an unredeemed completion is
+     * replayed to whichever team member is online, and {@link #handlePlayer} can pick a member other than the one
+     * passed in. Rewards touch the inventory, so handing them to the player's scheduler keeps them off another
+     * region's thread (Folia); off Folia the call is inline.
+     */
+    private void runReward(@NotNull Player player) {
+        if (FoliaCompatibility.isOwnedByCurrentRegion(player)) {
             giveReward(player);
+            return;
+        }
+        Player recipient = player;
+        FoliaCompatibility.runForPlayer(advancementTab.getOwningPlugin(), recipient, () -> giveReward(recipient));
     }
 
     /**

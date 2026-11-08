@@ -7,6 +7,7 @@ import com.fren_gor.ultimateAdvancementAPI.database.TeamProgression;
 import com.fren_gor.ultimateAdvancementAPI.events.advancement.AdvancementProgressionUpdateEvent;
 import com.fren_gor.ultimateAdvancementAPI.exceptions.InvalidAdvancementException;
 import com.fren_gor.ultimateAdvancementAPI.nms.wrappers.advancement.AdvancementWrapper;
+import com.fren_gor.ultimateAdvancementAPI.util.FoliaCompatibility;
 import com.google.common.base.Preconditions;
 import net.md_5.bungee.api.chat.BaseComponent;
 import org.bukkit.Bukkit;
@@ -156,8 +157,16 @@ public class TaskAdvancement extends BaseAdvancement {
     public void onGrant(@NotNull Player player, boolean giveRewards) {
         Preconditions.checkNotNull(player, "Player is null.");
 
-        if (giveRewards)
-            giveReward(player);
+        if (giveRewards) {
+            // A task never leaves the multitask's own thread, but the reward still touches the player.
+            if (FoliaCompatibility.isOwnedByCurrentRegion(player)) {
+                giveReward(player);
+            } else {
+                Player recipient = player;
+                FoliaCompatibility.runForPlayer(advancementTab.getOwningPlugin(), recipient,
+                        () -> giveReward(recipient));
+            }
+        }
     }
 
     /**
